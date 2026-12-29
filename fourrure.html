@@ -411,10 +411,25 @@ function recu(c, d) {
 /* --- Déroulement d'une chanson --- */
 function phase(p) { S.phase = p; S.seq++; dernier = performance.now(); rendre(); }
 
+// Réponse de l'extension : null (pas installée), pret, absent, vide ou introuvable.
+let ext = null, extVu = 0;
+const auto = () => S.src === 'fichiers' || ext === 'pret';
+const versExt = action => window.postMessage({source:'fourrure', action}, location.origin === 'null' ? '*' : location.origin);
+addEventListener('message', e => {
+  if (e.source !== window || e.data?.source !== 'fourrure-ext' || !S) return;
+  const avant = ext; ext = e.data.etat; extVu = Date.now();
+  if (e.data.action === 'next' && ext !== 'pret' && S.phase === 'joue') return phase('pret'); // Spotify n'a pas suivi : on continue à la main
+  if (avant !== ext) rendre();
+});
+setInterval(() => {
+  if (!S || S.src !== 'spotify') return;
+  if (ext && Date.now() - extVu > 9000) { ext = null; rendre(); }
+  versExt('statut');
+}, 2500);
+
 function musique(action) {
   if (S.src === 'fichiers') action === 'pause' ? audio.pause() : audio.play().catch(() => {});
-  // Prise pour l'étape 2 : l'extension écoutera ces messages pour piloter Spotify.
-  else window.postMessage({source:'fourrure', action}, location.origin === 'null' ? '*' : location.origin);
+  else versExt(action);
 }
 
 function suite() {
@@ -438,9 +453,11 @@ function lancer() {
     S.n++; finDecompte = performance.now() + 3000;
     montrer('plateau'); return phase('decompte');
   }
-  S.n++; montrer('plateau'); phase('pret');
+  S.n++; montrer('plateau');
+  if (auto()) { finDecompte = performance.now() + 3000; return phase('decompte'); }
+  phase('pret');
 }
-function depart() { phase('joue'); musique('play'); }
+function depart() { const p = S.phase; phase('joue'); musique(p === 'decompte' && S.src === 'spotify' ? 'next' : 'play'); }
 
 const valeur = () => Math.max(1, Math.ceil(MAX_POINTS * (1 - S.ecoule / S.duree)));
 
@@ -542,7 +559,11 @@ function rendreSalon() {
   $('choisir').hidden = !f; $('demarrer').disabled = f && !pistes.length;
   $('demarrer').textContent = S.n ? 'Continuer la partie' : 'Commencer';
   $('aide').textContent = f ? (pistes.length ? pistes.length + (pistes.length > 1 ? ' chansons mélangées. ' : ' chanson. ') : 'Choisissez des fichiers : la musique s\'arrête toute seule au buzzer. ') + 'Au clavier : A et L.'
-    : 'Au son du buzzer, mettez Spotify sur pause. Gardez l\'écran de Spotify tourné, loin des regards. Au clavier : A et L.';
+    : ({pret:'Extension branchée : Spotify obéit au jeu et passe à la chanson suivante tout seul. Gardez son écran loin des regards.',
+        absent:'Extension branchée. Ouvrez maintenant open.spotify.com dans une autre fenêtre.',
+        vide:'Extension branchée. Lancez une liste de lecture dans Spotify, puis revenez ici.',
+        introuvable:'Extension branchée, mais elle ne trouve pas les boutons de Spotify. Rechargez l\'onglet Spotify, sinon jouez à la main.'}[ext]
+      || 'Sans l\'extension, mettez Spotify sur pause au son du buzzer. Gardez l\'écran de Spotify tourné, loin des regards.') + ' Au clavier : A et L.';
 }
 
 function rendreTeintes() {
@@ -567,14 +588,14 @@ function rendrePlateau() {
   document.querySelectorAll('#scene .camp').forEach((c, e) => {
     c.children[0].textContent = S.noms[e]; c.children[1].textContent = S.scores[e];
   });
-  $('disque').classList.toggle('tourne', p === 'joue' || (p === 'revele' && f));
+  $('disque').classList.toggle('tourne', p === 'joue' || (p === 'revele' && auto()));
   const reste = S.elim[0] ? 1 : S.elim[1] ? 0 : null;
   const clavier = b && !S.joueurs.some(j => j.id === b.id && j.conn);
   let m = '', s = '', a = [];
   if (p === 'pret') { m = 'Prêts?'; s = 'Lancez la prochaine chanson dans Spotify, puis touchez Départ.'; a = [['suite','Départ']]; }
   if (p === 'decompte') { m = 'Chanson ' + S.n; s = 'Les pouces sur les boutons…'; }
   if (p === 'joue') { m = reste === null ? 'Écoutez bien…' : 'À vous, ' + S.noms[reste] + '!'; s = reste === null ? 'Le premier qui la reconnaît arrête la musique.' : 'Vous êtes seuls à pouvoir répondre.'; a = [['abandon','Donner la réponse','doux']]; }
-  if (p === 'bloque') { m = b.nom + ' l\'a!'; s = (f ? '' : 'Pause! ') + 'Dites votre réponse à voix haute.'; if (clavier) a = [['dit','C\'est dit']]; }
+  if (p === 'bloque') { m = b.nom + ' l\'a!'; s = (auto() ? '' : 'Pause! ') + 'Dites votre réponse à voix haute.'; if (clavier) a = [['dit','C\'est dit']]; }
   if (p === 'juge') {
     m = 'Alors, ' + b.nom + '?'; s = b.nom + ' vérifie la réponse. Visage de poker!';
     if (clavier) { s = f ? 'Les autres, fermez les yeux avant de voir la réponse.' : 'Allez voir l\'écran de Spotify, puis tranchez.'; a = [...(f ? [['voir','Voir la réponse','doux']] : []), ['un','Titre ou artiste'], ['deux','Les deux, +' + BONUS], ['non','Mauvaise réponse','doux']]; }
@@ -595,7 +616,7 @@ function rendrePlateau() {
 // Ce que chaque téléphone a le droit de savoir : le titre va seulement à qui vient de répondre.
 function vue(j) {
   const moi = S.buzz?.id === j.id;
-  return {t:'etat', phase:S.phase, seq:S.seq, noms:S.noms, teintes:S.teintes, scores:S.scores, eq:j.eq, nom:j.nom, src:S.src, moi, bonus:BONUS,
+  return {t:'etat', phase:S.phase, seq:S.seq, noms:S.noms, teintes:S.teintes, scores:S.scores, eq:j.eq, nom:j.nom, src:S.src, auto:auto(), moi, bonus:BONUS,
     elim:S.elim[j.eq], qui:S.buzz?.nom, res:S.res, pen:+S.pen,
     titre: S.phase === 'revele' || (moi && S.phase === 'juge') ? S.titre : ''};
 }
@@ -694,7 +715,7 @@ function dessiner() {
   if (p === 'decompte') k = h('Pouce prêt…');
   if (p === 'joue') k = d.elim ? h('Chut!', 'C\'est au tour de l\'autre équipe.') : '<button data-a="buzz" class="buzz"><canvas aria-hidden="true"></canvas><span class="collant">Je l\'ai!</span></button>' + b('passe', 'Notre équipe passe son tour', 'doux');
   if (p === 'bloque') k = d.moi ? h('Dis ta réponse!', 'À voix haute, pour que tout le monde l\'entende.') + b('dit', 'C\'est dit, je vérifie') : h(d.qui + ' l\'a!', 'Écoutez bien la réponse.');
-  if (p === 'juge') k = d.moi ? (f ? `<div class="carte"><p>La réponse, juste pour toi :</p><p class="reponse">${esc(d.titre)}</p></div>` : h('Va voir l\'écran de Spotify', 'Si c\'est mauvais, relance la musique juste avant de toucher « Mauvaise réponse ».'))
+  if (p === 'juge') k = d.moi ? (f ? `<div class="carte"><p>La réponse, juste pour toi :</p><p class="reponse">${esc(d.titre)}</p></div>` : h('Va voir l\'écran de Spotify', d.auto ? 'Regarde le titre sans rien laisser paraître.' : 'Si c\'est mauvais, relance la musique juste avant de toucher « Mauvaise réponse ».'))
       + b('un', 'Bon : titre ou artiste') + b('deux', `Bon : les deux, +${d.bonus}`) + b('non', 'Mauvaise réponse', 'doux')
     : h('Suspense…', d.qui + ' vérifie la réponse.');
   if (p === 'revele') {
