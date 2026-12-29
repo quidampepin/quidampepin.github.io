@@ -181,7 +181,7 @@ input[type=text],select{width:100%;min-height:48px;border:0;border-radius:14px;b
 /* ---------- Réglages faciles à changer ---------- */
 const MAX_POINTS = 10;      // points au début de la chanson (descend jusqu'à 1)
 const BONUS = 5;            // bonus si on donne le titre ET l'artiste
-const TEMPS_REPONSE = 10;   // secondes pour parler après avoir buzzé
+const TEMPS_REPONSE = 15;   // secondes pour parler après avoir buzzé
 const TOUCHES = {a: 0, l: 1}; // buzzers au clavier (et futurs vrais buzzers USB)
 
 /* ---------- Outils ---------- */
@@ -714,7 +714,7 @@ function dessiner() {
   if (p === 'pret') k = h('Prochaine chanson', 'Une personne lance la chanson dans Spotify, puis touche Départ.') + b('suite', 'Départ');
   if (p === 'decompte') k = h('Pouce prêt…');
   if (p === 'joue') k = d.elim ? h('Chut!', 'C\'est au tour de l\'autre équipe.') : '<button data-a="buzz" class="buzz"><canvas aria-hidden="true"></canvas><span class="collant">Je l\'ai!</span></button>' + b('passe', 'Notre équipe passe son tour', 'doux');
-  if (p === 'bloque') k = d.moi ? h('Dis ta réponse!', 'À voix haute, pour que tout le monde l\'entende.') + b('dit', 'C\'est dit, je vérifie') : h(d.qui + ' l\'a!', 'Écoutez bien la réponse.');
+  if (p === 'bloque') k = d.moi ? h('Dis ta réponse!', 'À voix haute, puis touche le bouton : le chrono s\'arrête et tu peux aller vérifier.') + b('dit', 'C\'est dit, je vérifie') : h(d.qui + ' l\'a!', 'Écoutez bien la réponse.');
   if (p === 'juge') k = d.moi ? (f ? `<div class="carte"><p>La réponse, juste pour toi :</p><p class="reponse">${esc(d.titre)}</p></div>` : h('Va voir l\'écran de Spotify', d.auto ? 'Regarde le titre sans rien laisser paraître.' : 'Si c\'est mauvais, relance la musique juste avant de toucher « Mauvaise réponse ».'))
       + b('un', 'Bon : titre ou artiste') + b('deux', `Bon : les deux, +${d.bonus}`) + b('non', 'Mauvaise réponse', 'doux')
     : h('Suspense…', d.qui + ' vérifie la réponse.');
