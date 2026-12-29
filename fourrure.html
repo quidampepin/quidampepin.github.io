@@ -174,7 +174,7 @@ input[type=text],select{width:100%;min-height:48px;border:0;border-radius:14px;b
 
 <main id="tel" hidden></main>
 
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@2.0.4/dist/qrcode.js"></script>
 <script>
 {
@@ -192,9 +192,50 @@ const lire = (o, c) => { try { return JSON.parse(o().getItem(c)); } catch { retu
 const ecrire = (o, c, v) => { try { o().setItem(c, JSON.stringify(v)); } catch {} };
 const session = () => sessionStorage, local = () => localStorage;
 const pluriel = n => n + (Math.abs(n) > 1 ? ' points' : ' point');
-// Relais de mise en contact : celui de PeerJS par défaut, ou ?relais=hote:port
-const relais = new URLSearchParams(location.search).get('relais');
-const OPTS = relais ? {host: relais.split(':')[0], port: +relais.split(':')[1] || 9000, path: '/', secure: false} : {};
+// Les messages passent par deux relais publics en parallèle : si l'un tombe, l'autre suffit.
+// Ils traversent Internet, donc un Wi-Fi qui empêche les appareils de se parler ne dérange pas.
+const RELAIS = new URLSearchParams(location.search).get('relais')?.split(',') || ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+const alea = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), x => x.toString(16).padStart(2, '0')).join('');
+
+// Ouvre le canal d'une partie. Tout est chiffré avec une clé tirée du code à quatre lettres.
+// ecoute : sujet à écouter; surMessage(expéditeur, données); surLien(nombre de relais joints).
+async function canal(code, moi, ecoute, surMessage, surLien) {
+  if (!window.mqtt || !crypto.subtle) throw new Error('indisponible');
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  const brut = await crypto.subtle.importKey('raw', enc.encode(code.toUpperCase()), 'PBKDF2', false, ['deriveBits']);
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2', hash:'SHA-256', salt:enc.encode('la-fourrure'), iterations:150000}, brut, 384));
+  const cle = await crypto.subtle.importKey('raw', bits.slice(0, 32), 'AES-GCM', false, ['encrypt','decrypt']);
+  const base = 'lf/' + Array.from(bits.slice(32), x => x.toString(16).padStart(2, '0')).join('') + '/';
+  const derniers = {}; let n = 0, sortie = Promise.resolve(), entree = Promise.resolve(), ferme = false;
+  const recevoir = texte => entree = entree.then(async () => {
+    if (ferme) return;
+    const o = Uint8Array.from(atob(texte), c => c.charCodeAt(0));
+    const m = JSON.parse(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:o.slice(0, 12)}, cle, o.slice(12))));
+    if (m.n <= (derniers[m.de] || 0)) return;      // déjà reçu par l'autre relais
+    derniers[m.de] = m.n; surMessage(m.de, m.d);
+  }).catch(e => { if (!/Operation|Invalid|Syntax/.test(e.name)) console.error(e); });
+  const prets = new Set();
+  const clients = RELAIS.map((u, i) => {
+    const c = mqtt.connect(u, {reconnectPeriod:1500, connectTimeout:8000, keepalive:15, clean:true, queueQoSZero:false, clientId:'lf-' + alea()});
+    c.on('connect', () => c.subscribe(base + ecoute, e => { if (!e) { prets.add(i); surLien(prets.size); } }));
+    c.on('close', () => { if (prets.delete(i)) surLien(prets.size); });
+    c.on('error', () => {});
+    c.on('message', (_, x) => recevoir(x.toString()));
+    return c;
+  });
+  return {
+    envoyer(sujet, d) {
+      const m = JSON.stringify({de:moi, n:++n, d});
+      sortie = sortie.then(async () => {
+        const iv = crypto.getRandomValues(new Uint8Array(12)), ct = new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv}, cle, enc.encode(m)));
+        const texte = btoa(String.fromCharCode(...iv, ...ct));
+        for (const c of clients) if (c.connected) c.publish(base + sujet, texte);
+      }).catch(console.error);
+    },
+    reveiller() { for (const c of clients) c.reconnect(); },
+    fermer() { ferme = true; for (const c of clients) c.end(true); }
+  };
+}
 let verrou;
 const eveille = async () => { try { verrou = await navigator.wakeLock?.request('screen'); } catch {} };
 
@@ -312,7 +353,7 @@ fourrure('leopard').then(f => document.documentElement.style.setProperty('--leo'
 logo($('logo1'), innerWidth < 700 ? ['La', 'Fourrure'] : ['La Fourrure'], 'rose');
 
 /* ================= GRAND ÉCRAN ================= */
-let S = null, peer, audio, ctx, pistes = [], dernier = 0, finDecompte = 0, limite = 0;
+let S = null, ligne, audio, ctx, pistes = [], dernier = 0, finDecompte = 0, limite = 0;
 const autre = e => 1 - e;
 
 function creer(reprise) {
@@ -326,24 +367,22 @@ function creer(reprise) {
   for (const k of ['src','duree','obj','pen']) $(k).value = S[k];
   if (!S.code) S.code = nouveauCode();
   logo($('logo2'), ['La Fourrure'], 'rose');
-  montrer('salon'); eveille(); ouvrir(!!reprise); rendre();
+  montrer('salon'); eveille(); ouvrir(); rendre();
 }
 const nouveauCode = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), x => 'ABCDEFGHJKMNPQRSTUVWXYZ'[x % 23]).join('');
 
-function ouvrir(reprise) {
+async function ouvrir() {
   reseau('Connexion…');
-  if (!window.Peer) return reseau('Pas de connexion : les téléphones ne peuvent pas se joindre. Le clavier fonctionne.');
-  peer = new Peer('fourrure-' + S.code.toLowerCase(), OPTS);
-  peer.on('open', () => reseau('Prêt : balayez le code avec vos téléphones'));
-  peer.on('connection', c => { c.on('data', d => recu(c, d)); c.on('close', () => parti(c)); });
-  peer.on('disconnected', () => setTimeout(() => { if (!peer.destroyed) peer.reconnect(); }, 2000));
-  peer.on('error', e => {
-    if (e.type === 'unavailable-id') { peer.destroy(); if (!reprise) S.code = nouveauCode(); rendre(); setTimeout(ouvrir, reprise ? 3000 : 100, reprise); }
-    else if (/network|server|socket/.test(e.type)) reseau('Relais injoignable. Vérifiez Internet, puis rechargez la page.');
-  });
+  const conns = {};   // un fil par téléphone
+  try {
+    ligne = await canal(S.code, alea(), 'tv', (de, d) => {
+      conns[de] ??= {send: x => ligne.envoyer('t/' + de, x)};
+      recu(conns[de], d);
+    }, k => reseau(k ? 'Prêt : balayez le code avec vos téléphones' : 'Connexion perdue. Nouvel essai…'));
+    setTimeout(() => { if (/^Connexion…/.test($('reseau').textContent)) reseau('Relais injoignables. Vérifiez Internet. Le clavier fonctionne.'); }, 12000);
+  } catch { reseau('Pas de connexion : les téléphones ne peuvent pas se joindre. Le clavier fonctionne.'); }
 }
 const reseau = t => $('reseau').textContent = t;
-function parti(c) { const j = S.joueurs.find(j => j.conn === c); if (j) { j.conn = null; rendre(); } }
 
 function recu(c, d) {
   if (!d || typeof d !== 'object') return;
@@ -358,6 +397,7 @@ function recu(c, d) {
   const j = S.joueurs.find(j => j.conn === c);
   if (!j) return;
   j.vu = Date.now();
+  if (d.t === 'encore') return void c.send(vue(j));   // le téléphone a manqué un message
   if (d.t === 'pong' || d.seq !== S.seq) return;   // seq : ignore les touches arrivées trop tard
   const sien = S.buzz?.id === j.id;
   if (d.t === 'buzz') buzzer(j.eq, j);
@@ -459,7 +499,7 @@ setInterval(() => {
   const t = Date.now(); let change = false;
   for (const j of S.joueurs) {
     if (j.conn && t - j.vu > 9000) { j.conn = null; change = true; }
-    j.conn?.open && j.conn.send({t:'ping'});
+    j.conn?.send({t:'ping', seq:S.seq});
   }
   if (S.phase === 'salon') { const n = S.joueurs.length; S.joueurs = S.joueurs.filter(j => j.conn || t - j.vu < 12000); change ||= n !== S.joueurs.length; }
   if (change) rendre();
@@ -483,7 +523,7 @@ function cadran() {
 function rendre() {
   vetir(S.teintes);
   S.phase === 'salon' ? rendreSalon() : rendrePlateau();
-  for (const j of S.joueurs) if (j.conn?.open) j.conn.send(vue(j));
+  for (const j of S.joueurs) j.conn?.send(vue(j));
   const {joueurs, buzz, res, titre, ...reste} = S;
   ecrire(session, 'fourrure-partie', reste);
   ecrire(local, 'fourrure-equipes', {noms:S.noms, teintes:S.teintes});
@@ -604,27 +644,31 @@ function telephone(code) {
   const m = lire(local, 'fourrure-moi') || {id: Array.from(crypto.getRandomValues(new Uint8Array(12)), x => x.toString(16).padStart(2,'0')).join(''), nom:'', eq:null};
   T = {code, moi:m, etat:null, noms:['Les Castors','Les Visons'], vu:Date.now(), inscrit:false};
   montrer('tel'); vetir(['rose','turquoise']); formulaire(); joindre();
-  setInterval(() => { if (Date.now() - T.vu > 8000) { T.vu = Date.now(); joindre(); } }, 1500);
 }
-function joindre() {
-  T.lie = false; T.peer?.destroy(); if (T.inscrit) dessiner();
-  if (!window.Peer) return;
-  const pr = T.peer = new Peer(OPTS);
-  pr.on('error', e => { if (e.type === 'peer-unavailable') statut('Partie introuvable. Vérifiez le code ' + T.code + '.'); });
-  pr.on('open', () => {
-    const c = T.conn = pr.connect('fourrure-' + T.code.toLowerCase(), {reliable:true, serialization:'json'});
-    c.on('open', () => { T.lie = true; T.vu = Date.now(); statut(''); c.send(T.inscrit ? {t:'salut', ...T.moi} : {t:'noms'}); });
-    c.on('data', d => {
-      T.vu = Date.now();
-      if (d.t === 'ping') return c.send({t:'pong'});
-      if (d.teintes) vetir(d.teintes);
-      if (d.t === 'noms') { T.noms = d.noms; [0,1].forEach(e => { const s = $('ch'+e); if (s) s.textContent = d.noms[e]; }); }
-      if (d.t === 'etat') { const avant = T.etat; T.etat = d; if (d.phase === 'bloque' && avant?.phase === 'joue') navigator.vibrate?.(d.moi ? [80,40,80] : 60); dessiner(); }
-    });
-  });
+async function joindre() {
+  const moi = alea(); let relie = 0, debut = Date.now();
+  try { T.ligne = await canal(T.code, moi, 't/' + moi, (_, d) => entendre(d), k => { relie = k; if (k) appeler(); }); }
+  catch { T.panne = 'Ce navigateur ne peut pas se connecter. Essaie avec Chrome ou Safari à jour.'; return statut(T.panne); }
+  const appeler = () => T.ligne?.envoyer('tv', T.inscrit ? {t:'salut', ...T.moi} : {t:'noms'});
+  T.appeler = appeler; if (relie) appeler();
+  setInterval(() => {
+    const silence = Date.now() - T.vu;
+    if (T.lie && silence > 8000) { T.lie = false; debut = Date.now(); if (T.inscrit) dessiner(); }
+    if (T.lie && !(T.inscrit && !T.etat)) return;
+    appeler();
+    if (Date.now() - debut > 6000) statut(relie ? 'Le grand écran ne répond pas. Vérifie qu\'il affiche bien le code ' + T.code + '.' : 'Pas d\'accès aux relais. Vérifie ta connexion Internet.');
+  }, 2000);
+}
+function entendre(d) {
+  T.vu = Date.now();
+  if (!T.lie) { T.lie = true; statut(''); if (T.inscrit) { T.appeler?.(); dessiner(); } }
+  if (d.teintes) vetir(d.teintes);
+  if (d.t === 'ping') { T.ligne.envoyer('tv', {t:'pong'}); if (T.etat && d.seq !== T.etat.seq) envoyer('encore'); }
+  if (d.t === 'noms') { T.noms = d.noms; [0,1].forEach(e => { const s = $('ch'+e); if (s) s.textContent = d.noms[e]; }); }
+  if (d.t === 'etat') { const avant = T.etat; T.etat = d; if (d.phase === 'bloque' && avant?.phase === 'joue') navigator.vibrate?.(d.moi ? [80,40,80] : 60); dessiner(); }
 }
 const statut = t => { const s = $('statut'); if (s) s.textContent = t; };
-const envoyer = (t, plus) => T.conn?.open && T.conn.send({t, seq:T.etat?.seq, ...plus});
+const envoyer = (t, plus) => T.ligne?.envoyer('tv', {t, seq:T.etat?.seq, ...plus});
 
 function formulaire() {
   const m = T.moi, t = $('tel'); t.className = '';
@@ -634,7 +678,7 @@ function formulaire() {
   $('inscr').onsubmit = e => {
     e.preventDefault();
     m.nom = $('monNom').value.trim(); m.eq = +new FormData(e.target).get('eq'); ecrire(local, 'fourrure-moi', m);
-    T.inscrit = true; T.etat = null; eveille(); if (T.lie) T.conn.send({t:'salut', ...m}); dessiner();
+    T.inscrit = true; T.etat = null; eveille(); T.appeler?.(); dessiner(); if (T.panne) statut(T.panne);
   };
 }
 
@@ -642,7 +686,7 @@ function dessiner() {
   const d = T.etat, t = $('tel');
   if (!T.inscrit) return;
   t.className = 'e' + T.moi.eq;
-  if (!T.lie || !d) { t.innerHTML = '<div class="corps"><div class="carte"><h1 class="gros">Connexion…</h1><p id="statut" role="status">Reste sur le même Wi-Fi que le grand écran.</p></div></div>'; return; }
+  if (!T.lie || !d) { t.innerHTML = '<div class="corps"><div class="carte"><h1 class="gros">Connexion…</h1><p id="statut" role="status">On rejoint le grand écran.</p></div></div>'; return; }
   const p = d.phase, f = d.src === 'fichiers', b = (a, x, c) => `<button data-a="${a}" class="${c || ''}">${esc(x)}</button>`, h = (x, y) => `<div class="carte"><h1 class="gros">${esc(x)}</h1>${y ? `<p>${esc(y)}</p>` : ''}</div>`;
   let k = '';
   if (p === 'salon') k = h('Tu es dedans, ' + d.nom + '!', 'La partie commence sur le grand écran.') + b('changer', 'Changer de nom ou d\'équipe', 'doux');
@@ -675,9 +719,11 @@ $('tel').addEventListener('click', e => { const a = e.target.closest('[data-a]')
 $('tel').addEventListener('contextmenu', e => e.preventDefault());
 
 /* ================= DÉPART ================= */
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && (S || T)) eveille(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && (S || T)) { eveille(); if (T && Date.now() - T.vu > 4000) T.ligne?.reveiller(); } });
 $('entrer').onsubmit = e => { e.preventDefault(); const c = $('champCode').value.trim().toUpperCase(); if (/^[A-Z]{4}$/.test(c)) { history.replaceState(null, '', '#' + c); telephone(c); } };
 const codeUrl = location.hash.slice(1).toUpperCase();
+// Le chiffrement exige une page sécurisée
+if (location.protocol === 'http:' && !/^(localhost|127\.)/.test(location.hostname)) location.protocol = 'https:';
 if (/^[A-Z]{4}$/.test(codeUrl)) telephone(codeUrl);
 else { const r = lire(session, 'fourrure-partie'); if (r) creer({...r, phase:'salon'}); }
 }
