@@ -70,13 +70,13 @@ input[type=text],select{width:100%;min-height:48px;border:0;border-radius:14px;b
 .regl .aide{flex:1 1 100%;text-align:center;font-size:15px}
 #partager{min-height:44px;padding:6px 18px}
 .regl .aide{flex:0 1 auto;text-align:left}
-#cadrage{border:0;border-radius:28px;background:var(--encre);color:var(--blanc);width:min(94vw,640px);padding:26px;box-shadow:0 0 0 4px var(--or),0 30px 80px #000}
+#cadrage{border:0;border-radius:28px;background:var(--encre);color:var(--blanc);width:min(96vw,1040px);max-height:96dvh;padding:22px;box-shadow:0 0 0 4px var(--or),0 30px 80px #000}
 #cadrage::backdrop{background:#1d0b33cc}
 #cadrage form{display:grid;gap:16px}
-#cadrage canvas{width:100%;border-radius:14px;background:#000}
-#cadrage label{display:grid;gap:4px;font-weight:600}
-#cadrage input{width:100%;min-height:34px;accent-color:var(--or)}
-#cadrage div{display:flex;flex-wrap:wrap;gap:10px}
+#cadrage form{gap:12px}
+#vuefenetre{max-width:100%;max-height:50dvh;justify-self:center;cursor:crosshair;touch-action:none;border-radius:6px}
+#cadrage .bas{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center}
+#apercu{height:92px;max-width:48%;object-fit:contain;border-radius:12px;background:#000}
 #fichiers{position:absolute;opacity:0;width:1px;height:1px;min-height:0}
 #demarrer{font-size:20px;min-height:56px}
 @media(max-width:820px){#salon{grid-template-columns:1fr 1fr}#salon .milieu{grid-column:1/-1;grid-row:1;margin:18px 16px 0;justify-self:center}#salon .camp{padding-bottom:30px}}
@@ -177,12 +177,10 @@ input[type=text],select{width:100%;min-height:48px;border:0;border-radius:14px;b
 </main>
 
 <dialog id="cadrage"><form method="dialog">
-  <h2>Voit-on bien le titre?</h2>
-  <p>Cette image ira au joueur qui vient de répondre, puis sur le grand écran au dévoilement.</p>
-  <canvas id="apercu"></canvas>
-  <label>Largeur<input type="range" id="largeur" min="10" max="100"></label>
-  <label>Hauteur<input type="range" id="hauteur" min="5" max="60"></label>
-  <div><button>C'est bon</button><button type="button" class="doux" id="arreter">Arrêter le partage</button></div>
+  <h2>Où est le titre?</h2>
+  <p>Tracez un cadre autour du titre et de l'artiste. Laissez un peu d'espace pour les titres longs.</p>
+  <canvas id="vuefenetre" tabindex="0" aria-label="Fenêtre de Spotify. Flèches pour déplacer le cadre, Maj et flèches pour l'agrandir."></canvas>
+  <div class="bas"><span>Les joueurs verront :</span><canvas id="apercu"></canvas><button>C'est bon</button><button type="button" class="doux" id="arreter">Arrêter le partage</button></div>
 </form></dialog>
 
 <main id="plateau" hidden>
@@ -450,20 +448,21 @@ setInterval(() => {
   versExt('statut');
 }, 2500);
 
-// Image de la réponse : un coin de l'onglet Spotify que l'hôte a choisi de partager.
+// Image de la réponse : la partie encadrée de l'onglet Spotify que l'hôte a choisi de partager.
 // Une photo est prise quand un joueur vérifie et au dévoilement, jamais autrement; rien n'est conservé.
 let flux = null;
 const film = document.createElement('video'); film.muted = true; film.playsInline = true;
-const cadre = {l:30, h:14, ...lire(local, 'fourrure-cadre')};
+// Cadre en fractions de la fenêtre. Au départ : le panneau « à l'écoute », à droite.
+const cadre = {x:.877, y:.39, w:.123, h:.13, ...lire(local, 'fourrure-cadre2')};
 const partage = () => S.src === 'spotify' && !!flux && film.videoWidth > 0;
-function dessinerCoin(c) {
-  const W = film.videoWidth, H = film.videoHeight, w = W * cadre.l / 100, h = H * cadre.h / 100, k = Math.min(1, 560 / w);
+function dessinerCadre(c) {
+  const W = film.videoWidth, H = film.videoHeight, w = W * cadre.w, h = H * cadre.h, k = Math.min(1, 560 / w);
   c.width = Math.round(w * k); c.height = Math.round(h * k);
-  c.getContext('2d').drawImage(film, 0, H - h, w, h, 0, 0, c.width, c.height);
+  c.getContext('2d').drawImage(film, W * cadre.x, H * cadre.y, w, h, 0, 0, c.width, c.height);
 }
 function photo() {
   if (!partage()) return '';
-  const c = document.createElement('canvas'); dessinerCoin(c);
+  const c = document.createElement('canvas'); dessinerCadre(c);
   return c.toDataURL('image/jpeg', .7);
 }
 async function partager() {
@@ -484,9 +483,35 @@ function arreterPartage() {
   if ($('cadrage').open) $('cadrage').close();
   if (S) rendre();
 }
+function dessinerFenetre() {
+  const c = $('vuefenetre'), W = film.videoWidth, H = film.videoHeight, k = Math.min(1, 1400 / W), g = c.getContext('2d');
+  if (c.width !== Math.round(W * k) || c.height !== Math.round(H * k)) { c.width = Math.round(W * k); c.height = Math.round(H * k); }
+  const [x, y, w, h] = [cadre.x * c.width, cadre.y * c.height, cadre.w * c.width, cadre.h * c.height];
+  g.drawImage(film, 0, 0, c.width, c.height);
+  g.fillStyle = '#1d0b3399';
+  for (const z of [[0, 0, c.width, y], [0, y + h, c.width, c.height], [0, y, x, h], [x + w, y, c.width, h]]) g.fillRect(...z);
+  g.strokeStyle = '#ffd92e'; g.lineWidth = 4; g.strokeRect(x, y, w, h);
+}
 function ouvrirCadrage() {
-  $('largeur').value = cadre.l; $('hauteur').value = cadre.h; $('cadrage').showModal();
-  (function apercu() { if (!$('cadrage').open) return; if (film.videoWidth) dessinerCoin($('apercu')); setTimeout(apercu, 250); })();
+  $('cadrage').showModal();
+  (function apercu() { if (!$('cadrage').open) return; if (film.videoWidth) { dessinerFenetre(); dessinerCadre($('apercu')); } setTimeout(apercu, 150); })();
+}
+function poserCadre(x, y, w, h) {
+  w = Math.min(1, Math.max(.03, w)); h = Math.min(1, Math.max(.02, h));
+  Object.assign(cadre, {w, h, x: Math.min(1 - w, Math.max(0, x)), y: Math.min(1 - h, Math.max(0, y))});
+  ecrire(local, 'fourrure-cadre2', cadre);
+}
+{
+  const c = $('vuefenetre'); let d = null;
+  const ici = e => { const b = c.getBoundingClientRect(), f = v => Math.min(1, Math.max(0, v)); return [f((e.clientX - b.left) / b.width), f((e.clientY - b.top) / b.height)]; };
+  c.onpointerdown = e => { d = ici(e); c.setPointerCapture(e.pointerId); };
+  c.onpointermove = e => { if (!d) return; const [x, y] = ici(e); if (Math.hypot(x - d[0], y - d[1]) > .012) poserCadre(Math.min(x, d[0]), Math.min(y, d[1]), Math.abs(x - d[0]), Math.abs(y - d[1])); };
+  c.onpointerup = c.onpointercancel = () => d = null;
+  c.onkeydown = e => {
+    const v = {ArrowLeft:[-.01, 0], ArrowRight:[.01, 0], ArrowUp:[0, -.01], ArrowDown:[0, .01]}[e.key]; if (!v) return;
+    e.preventDefault(); const {x, y, w, h} = cadre;
+    e.shiftKey ? poserCadre(x, y, w + v[0], h + v[1]) : poserCadre(x + v[0], y + v[1], w, h);
+  };
 }
 
 function musique(action) {
@@ -635,7 +660,7 @@ function rendreSalon() {
   $('choisir').hidden = !f; $('demarrer').disabled = f && !pistes.length;
   $('demarrer').textContent = S.n ? `Continuer (${S.scores[0]} à ${S.scores[1]})` : 'Commencer';
   $('nouvelle').hidden = !S.n; $('nouvelle').disabled = $('demarrer').disabled;
-  $('partager').hidden = f; $('partager').textContent = flux ? 'Vérifier l\'image' : 'Partager l\'onglet Spotify';
+  $('partager').hidden = f; $('partager').textContent = flux ? 'Cadrer le titre' : 'Partager l\'onglet Spotify';
   $('aide').textContent = f ? (pistes.length ? pistes.length + (pistes.length > 1 ? ' chansons mélangées. ' : ' chanson. ') : 'Choisissez des fichiers : la musique s\'arrête toute seule au buzzer. ') + 'Au clavier : A et L.'
     : ({pret:'Extension branchée : Spotify obéit au jeu et change de chanson tout seul.' + (flux ? ' Le titre ira au téléphone du joueur.' : ' Partagez son onglet pour envoyer le titre au téléphone du joueur.'),
         absent:'Extension branchée. Ouvrez maintenant open.spotify.com dans une autre fenêtre.',
@@ -722,7 +747,6 @@ $('creer').onclick = () => creer();
 $('demarrer').onclick = () => suite();
 $('partager').onclick = partager;
 $('arreter').onclick = arreterPartage;
-for (const [id, k] of [['largeur','l'],['hauteur','h']]) $(id).oninput = e => { cadre[k] = +e.target.value; ecrire(local, 'fourrure-cadre', cadre); };
 $('nouvelle').onclick = e => confirmer(e.currentTarget, 'Effacer le pointage?', () => { S.scores = [0,0]; S.n = 0; suite(); });
 $('quitter').onclick = e => confirmer(e.currentTarget, 'Quitter pour vrai?', () => {
   ligne?.fermer(); S = null;
