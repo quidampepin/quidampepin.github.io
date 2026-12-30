@@ -106,7 +106,9 @@ input[type=text],select{width:100%;min-height:48px;border:0;border-radius:14px;b
 #bande>div:first-of-type{flex:1 1 280px}
 #msg{font-size:clamp(28px,4.4vw,78px)}
 #sous{font-size:clamp(16px,1.7vw,28px);margin-top:6px}
-#capture{height:clamp(64px,14vh,190px);max-width:34vw;object-fit:contain;border-radius:14px}
+/* La réponse, en grand au milieu de l'écran */
+#capture{--r:2;position:absolute;left:50%;top:50%;translate:-50% -50%;rotate:-1.5deg;width:min(56vw,calc(56vh*var(--r)));aspect-ratio:var(--r);border-radius:clamp(14px,2vw,30px);background:#000;z-index:3;box-shadow:0 0 0 min(1vh,.6vw) var(--or),0 0 0 min(2vh,1.2vw) var(--encre),0 20px 50px #1d0b33;animation:surgir .45s cubic-bezier(.2,1.6,.4,1)}
+@keyframes surgir{from{scale:.3;opacity:0}}
 #actions{display:flex;flex-wrap:wrap;gap:10px}
 
 /* Téléphone */
@@ -188,8 +190,9 @@ input[type=text],select{width:100%;min-height:48px;border:0;border-radius:14px;b
     <section class="camp"><h2 class="collant"></h2><div class="score gros collant"></div><div class="ajuste"><button data-adj="0,-1" aria-label="Enlever un point">−</button><button data-adj="0,1" aria-label="Ajouter un point">+</button></div></section>
     <section class="camp"><h2 class="collant"></h2><div class="score gros collant"></div><div class="ajuste"><button data-adj="1,-1" aria-label="Enlever un point">−</button><button data-adj="1,1" aria-label="Ajouter un point">+</button></div></section>
     <div id="disque"><i></i><b><span id="pts"></span><small id="unite"></small></b></div>
+    <img id="capture" alt="Titre et artiste affichés dans Spotify" hidden>
   </div>
-  <div id="bande"><img id="capture" alt="Titre et artiste affichés dans Spotify" hidden><div aria-live="assertive"><p id="msg" class="gros"></p><p id="sous"></p></div><div id="actions"></div></div>
+  <div id="bande"><div aria-live="assertive"><p id="msg" class="gros"></p><p id="sous"></p></div><div id="actions"></div></div>
   <canvas id="touffes" aria-hidden="true"></canvas>
 </main>
 
@@ -201,8 +204,10 @@ input[type=text],select{width:100%;min-height:48px;border:0;border-radius:14px;b
 {
 /* ---------- Réglages faciles à changer ---------- */
 const MAX_POINTS = 10;      // points au début de la chanson (descend jusqu'à 1)
-const BONUS = 5;            // bonus si on donne le titre ET l'artiste
+const BONUS = 5;            // bonus si on donne l'artiste en plus du titre
+const POINTS_CONTRE = 15;   // pour l'équipe qui conteste avec raison et donne le bon titre
 const TEMPS_REPONSE = 15;   // secondes pour parler après avoir buzzé
+const TEMPS_CONTESTE = 10; // secondes pour contester avant que le titre s'affiche
 const TOUCHES = {a: 0, l: 1}; // buzzers au clavier (et futurs vrais buzzers USB)
 
 /* ---------- Outils ---------- */
@@ -426,7 +431,12 @@ function recu(c, d) {
   else if (d.t === 'juge' && sien) juger(d.v);
   else if (d.t === 'passe') passer(j.eq);
   else if (d.t === 'suite') suite();
-  else if (d.t === 'conteste') contester(j.eq);
+  else if (S.res && j.eq !== S.res.eq) {   // réservé à l'équipe qui peut contester
+    if (d.t === 'conteste') contester(j.nom);
+    else if (d.t === 'accepte') accepter();
+    else if (d.t === 'devoile' && S.phase === 'contre') reveler();
+    else if (d.t === 'tranche') trancher(d.v);
+  }
 }
 
 /* --- Déroulement d'une chanson --- */
@@ -455,15 +465,15 @@ const film = document.createElement('video'); film.muted = true; film.playsInlin
 // Cadre en fractions de la fenêtre. Au départ : le panneau « à l'écoute », à droite.
 const cadre = {x:.877, y:.39, w:.123, h:.13, ...lire(local, 'fourrure-cadre2')};
 const partage = () => S.src === 'spotify' && !!flux && film.videoWidth > 0;
-function dessinerCadre(c) {
-  const W = film.videoWidth, H = film.videoHeight, w = W * cadre.w, h = H * cadre.h, k = Math.min(1, 560 / w);
+function dessinerCadre(c, max = 560) {
+  const W = film.videoWidth, H = film.videoHeight, w = W * cadre.w, h = H * cadre.h, k = Math.min(1, max / w);
   c.width = Math.round(w * k); c.height = Math.round(h * k);
   c.getContext('2d').drawImage(film, W * cadre.x, H * cadre.y, w, h, 0, 0, c.width, c.height);
 }
-function photo() {
+function photo(max, qualite) {
   if (!partage()) return '';
-  const c = document.createElement('canvas'); dessinerCadre(c);
-  return c.toDataURL('image/jpeg', .7);
+  const c = document.createElement('canvas'); dessinerCadre(c, max);
+  return c.toDataURL('image/jpeg', qualite);
 }
 async function partager() {
   if (flux) return ouvrirCadrage();
@@ -523,6 +533,7 @@ function suite() {
   if (S.phase === 'salon') { for (const e of [0,1]) $('nom'+e).value = S.noms[e]; lancer(); }
   else if (S.phase === 'pret') depart();
   else if (S.phase === 'revele') {
+    if (S.res && !S.res.tranche) return;   // il faut d'abord trancher
     const [a, b] = S.scores;
     if (a !== b && Math.max(a, b) >= S.obj) { musique('pause'); phase('fin'); son('bonne'); revoler(S.teintes[a > b ? 0 : 1], 160); } else lancer();
   }
@@ -571,7 +582,7 @@ function buzzer(eq, j) {
   limite = performance.now() + TEMPS_REPONSE * 1000;
   son('buzz' + eq); phase('bloque');
 }
-function dit() { if (S.phase === 'bloque') { S.image = photo(); phase('juge'); } }
+function dit() { if (S.phase === 'bloque') { S.image = photo(560, .7); phase('juge'); } }
 
 function juger(v) {
   if (!['un','deux','non'].includes(v) || !(S.phase === 'juge' || (S.phase === 'bloque' && v === 'non'))) return;
@@ -583,23 +594,38 @@ function juger(v) {
   }
   const gain = pts + (v === 'deux' ? BONUS : 0);
   S.scores[eq] += gain;
-  S.res = {eq, nom, gain, annule:false};
-  S.buzz = null; son('bonne'); reveler(); revoler(S.teintes[eq], 50);
+  S.res = {eq, nom, gain, deux: v === 'deux', conteste:false, tranche:true, issue:'eux'};
+  S.buzz = null; limite = performance.now() + TEMPS_CONTESTE * 1000;
+  phase('doute');   // le titre reste caché : l'autre équipe peut contester
 }
 function passer(eq) {
   if (S.phase !== 'joue' || S.elim[eq]) return;
   S.elim[eq] = true;
   S.elim[autre(eq)] ? reveler() : rendre();
 }
-function reveler() { S.buzz = null; S.image = photo(); phase('revele'); musique('play'); }
+function reveler() { S.buzz = null; S.image = photo(1600, .92); phase('revele'); musique('play'); }
 
-// L'autre équipe peut annuler les points; l'équipe visée peut les rétablir.
-function contester(eq) {
+// Contester, c'est donner sa propre réponse avant que le titre s'affiche.
+function contester(nom) {
+  if (S.phase !== 'doute') return;
+  Object.assign(S.res, {conteste:true, tranche:false, contre: nom || S.noms[autre(S.res.eq)]});
+  limite = performance.now() + TEMPS_REPONSE * 1000;
+  son('buzz' + autre(S.res.eq)); phase('contre');
+}
+function accepter() { if (S.phase === 'doute') { reveler(); feter(S.res.eq); } }
+function feter(eq) { son('bonne'); revoler(S.teintes[eq], 50); }
+// Une fois le titre affiché : « eux » (la première équipe avait raison), « nous » (celle qui conteste) ou « personne ».
+function trancher(issue) {
   const r = S.res;
-  if (S.phase !== 'revele' || !r || (r.annule ? eq !== r.eq : eq === r.eq)) return;
-  r.annule = !r.annule;
-  S.scores[r.eq] += (r.annule ? -1 : 1) * (r.gain + +S.pen);
-  S.seq++; son(r.annule ? 'mauvaise' : 'bonne'); rendre();
+  if (S.phase !== 'revele' || !r || r.tranche || !['eux','nous','personne'].includes(issue)) return;
+  const adv = autre(r.eq);
+  Object.assign(r, {tranche:true, issue}); S.seq++;
+  if (issue === 'eux') { S.scores[adv] -= +S.pen; feter(r.eq); }
+  else {
+    S.scores[r.eq] -= r.gain + +S.pen;
+    if (issue === 'nous') { S.scores[adv] += POINTS_CONTRE; feter(adv); } else son('mauvaise');
+  }
+  rendre();
 }
 
 function tic() {
@@ -609,6 +635,8 @@ function tic() {
     if (S.ecoule >= S.duree) { son('mauvaise'); return reveler(); }
   } else if (S.phase === 'decompte' && t >= finDecompte) return depart();
   else if (S.phase === 'bloque' && t >= limite) return juger('non');
+  else if (S.phase === 'doute' && t >= limite) return accepter();
+  else if (S.phase === 'contre' && t >= limite) return reveler();
   cadran();
 }
 setInterval(() => S && tic(), 100);
@@ -629,10 +657,12 @@ function cadran() {
   let n = '', u = '', r = 100;
   if (p === 'joue') { n = valeur(); u = n > 1 ? 'points' : 'point'; r = 100 * (1 - S.ecoule / S.duree); }
   else if (p === 'bloque') { n = Math.max(0, Math.ceil((limite - t) / 1000)); u = 'secondes'; r = (limite - t) / TEMPS_REPONSE / 10; }
+  else if (p === 'doute') { n = Math.max(0, Math.ceil((limite - t) / 1000)); u = 'secondes'; r = (limite - t) / TEMPS_CONTESTE / 10; }
+  else if (p === 'contre') { n = Math.max(0, Math.ceil((limite - t) / 1000)); u = 'secondes'; r = (limite - t) / TEMPS_REPONSE / 10; }
   else if (p === 'juge') { n = S.buzz.pts; u = 'en jeu'; }
   else if (p === 'decompte') n = Math.max(1, Math.ceil((finDecompte - t) / 1000));
   else if (p === 'pret') { n = S.n; u = 'chanson'; }
-  else if (p === 'revele') { n = S.res && !S.res.annule ? '+' + S.res.gain : '0'; u = 'points'; }
+  else if (p === 'revele') { n = !S.res || S.res.issue === 'personne' ? '0' : '+' + (S.res.issue === 'nous' ? POINTS_CONTRE : S.res.gain); u = 'points'; }
   else if (p === 'fin') { n = Math.abs(S.scores[0] - S.scores[1]); u = 'd\'écart'; }
   $('pts').textContent = n; $('unite').textContent = u;
   $('disque').style.setProperty('--reste', Math.max(0, r) + '%');
@@ -683,10 +713,19 @@ function rendreTeintes() {
   }
 }
 
+// L'image prend la place du disque, au milieu.
+function montrerReponse(image) {
+  const c = $('capture');
+  $('disque').hidden = !!image;
+  if (!image) { c.hidden = true; c.removeAttribute('src'); return; }
+  if (c.getAttribute('src') === image) return;
+  c.onload = () => { if (c.getAttribute('src') !== image) return; c.style.setProperty('--r', c.naturalWidth / c.naturalHeight); c.hidden = false; };
+  c.src = image;
+}
 function rendrePlateau() {
   const p = S.phase, b = S.buzz, r = S.res, f = S.src === 'fichiers';
-  const cote = b ? 'g' + b.eq : p === 'revele' && r && !r.annule ? 'g' + r.eq : p === 'fin' && S.scores[0] !== S.scores[1] ? 'g' + +(S.scores[1] > S.scores[0]) : '';
-  const hors = e => S.elim[e] && p !== 'revele' && p !== 'fin' ? ' h' + e : '';
+  const cote = b ? 'g' + b.eq : p === 'contre' || (p === 'revele' && r?.issue === 'nous') ? 'g' + autre(r.eq) : (p === 'revele' || p === 'doute') && r && r.issue !== 'personne' ? 'g' + r.eq : p === 'fin' && S.scores[0] !== S.scores[1] ? 'g' + +(S.scores[1] > S.scores[0]) : '';
+  const hors = e => S.elim[e] && !['doute','contre','revele','fin'].includes(p) ? ' h' + e : '';
   $('plateau').className = cote + hors(0) + hors(1);
   document.querySelectorAll('#scene .camp').forEach((c, e) => {
     c.children[0].textContent = S.noms[e]; c.children[1].textContent = S.scores[e];
@@ -701,18 +740,28 @@ function rendrePlateau() {
   if (p === 'bloque') { m = b.nom + ' l\'a!'; s = (auto() ? '' : 'Pause! ') + 'Dites votre réponse à voix haute.'; if (clavier) a = [['dit','C\'est dit']]; }
   if (p === 'juge') {
     m = 'Alors, ' + b.nom + '?'; s = b.nom + ' vérifie la réponse. Visage de poker!';
-    if (clavier) { s = f || S.image ? 'Les autres, fermez les yeux avant de voir la réponse.' : 'Allez voir l\'écran de Spotify, puis tranchez.'; a = [...(f || S.image ? [['voir','Voir la réponse','doux']] : []), ['un','Titre ou artiste'], ['deux','Les deux, +' + BONUS], ['non','Mauvaise réponse','doux']]; }
+    if (clavier) { s = f || S.image ? 'Les autres, fermez les yeux avant de voir la réponse.' : 'Allez voir l\'écran de Spotify, puis tranchez.'; a = [...(f || S.image ? [['voir','Voir la réponse','doux']] : []), ['un','Bon titre'], ['deux','Titre et artiste, +' + BONUS], ['non','Mauvais titre','doux']]; }
   }
+  if (p === 'doute') {
+    m = r.nom + ' dit que c\'est bon!';
+    s = (r.deux ? 'Titre et artiste' : 'Titre') + `, +${r.gain}. ${S.noms[autre(r.eq)]}, avez-vous une meilleure réponse?`;
+    a = [['conteste','Contester'], ['accepte','On y croit','doux']];
+  }
+  if (p === 'contre') { m = r.contre + ' conteste!'; s = `Donnez votre propre réponse à voix haute : +${POINTS_CONTRE} si vous avez raison.`; a = [['devoile','C\'est dit, dévoiler']]; }
   if (p === 'revele') {
     m = f ? S.titre : S.image ? 'C\'était…' : 'Tournez l\'écran!';
-    s = !r ? 'Personne ne l\'a eue.' : r.annule ? 'Contesté! Les points de ' + r.nom + ' sont annulés.' : r.nom + ' donne ' + pluriel(r.gain) + ' à son équipe : ' + S.noms[r.eq] + '.';
-    a = [['suite','Chanson suivante']];
-    if (r) a.unshift(['conteste', r.annule ? 'Rétablir les points' : 'Contester', 'doux']);
+    const moins = e => +S.pen ? `, −${S.pen} pour ${S.noms[e]}` : '';
+    s = !r ? 'Personne ne l\'a eue.' : !r.tranche ? `Qui avait raison? ${S.noms[autre(r.eq)]}, à vous de trancher.`
+      : r.issue === 'nous' ? `Bien vu! +${POINTS_CONTRE} pour ${S.noms[autre(r.eq)]}${moins(r.eq)}.`
+      : r.issue === 'personne' ? `Personne n'avait raison${moins(r.eq)}.`
+      : r.conteste ? `Contesté pour rien! +${r.gain} pour ${S.noms[r.eq]}${moins(autre(r.eq))}.`
+      : r.nom + ' donne ' + pluriel(r.gain) + ' à son équipe : ' + S.noms[r.eq] + '.';
+    a = r && !r.tranche ? [['eux', S.noms[r.eq]], ['nous', S.noms[autre(r.eq)]], ['personne','Personne','doux']] : [['suite','Chanson suivante']];
   }
   if (p === 'fin') { const [x, y] = S.scores; m = x === y ? 'Égalité!' : 'Victoire : ' + S.noms[x > y ? 0 : 1] + '!'; s = `${x} à ${y}, en ${S.n} chanson${S.n > 1 ? 's' : ''}.`; a = [['suite','Nouvelle partie']]; }
   else if (['pret','revele'].includes(p)) a.push(['salon','Salon','doux']);
   if (p !== 'fin') a.push(['terminer','Terminer','doux']);
-  $('capture').hidden = !(p === 'revele' && S.image); if (S.image && p === 'revele') $('capture').src = S.image; else $('capture').removeAttribute('src');
+  montrerReponse(p === 'revele' ? S.image : '');
   $('msg').textContent = m; $('sous').textContent = s;
   $('actions').innerHTML = a.map(([k, t, c]) => `<button data-h="${k}" class="${c || ''}">${esc(t)}</button>`).join('');
   cadran();
@@ -726,7 +775,7 @@ function montrerA(j) {
 }
 function vue(j) {
   const moi = S.buzz?.id === j.id;
-  return {t:'etat', phase:S.phase, seq:S.seq, noms:S.noms, teintes:S.teintes, scores:S.scores, eq:j.eq, nom:j.nom, src:S.src, auto:auto(), moi, bonus:BONUS,
+  return {t:'etat', phase:S.phase, seq:S.seq, noms:S.noms, teintes:S.teintes, scores:S.scores, eq:j.eq, nom:j.nom, src:S.src, auto:auto(), moi, bonus:BONUS, prime:POINTS_CONTRE,
     elim:S.elim[j.eq], qui:S.buzz?.nom, res:S.res, pen:+S.pen,
     attend: moi && S.phase === 'juge' && !!S.image, tele: S.phase === 'revele' && !!S.image,
     titre: S.phase === 'revele' || (moi && S.phase === 'juge') ? S.titre : ''};
@@ -767,8 +816,11 @@ $('plateau').onclick = e => {
   if (h === 'suite') suite();
   else if (h === 'abandon') { if (S.phase === 'joue') reveler(); }
   else if (h === 'dit') dit();
-  else if (h === 'voir') { if (S.image) { $('capture').src = S.image; $('capture').hidden = false; } else $('msg').textContent = S.titre; }
-  else if (h === 'conteste') contester(S.res.annule ? S.res.eq : autre(S.res.eq));
+  else if (h === 'voir') { if (S.image) montrerReponse(S.image); else $('msg').textContent = S.titre; }
+  else if (h === 'conteste') contester();
+  else if (h === 'accepte') accepter();
+  else if (h === 'devoile') { if (S.phase === 'contre') reveler(); }
+  else if (['eux','nous','personne'].includes(h)) trancher(h);
   else if (h === 'salon') retourSalon();
   else if (h === 'terminer') confirmer(e.target.closest('button'), 'Terminer pour vrai?', terminer);
   else if (h) juger(h);
@@ -838,14 +890,17 @@ function dessiner() {
   if (p === 'bloque') k = d.moi ? h('Dis ta réponse!', 'À voix haute, puis touche le bouton : le chrono s\'arrête et tu peux aller vérifier.') + b('dit', 'C\'est dit, je vérifie') : h(d.qui + ' l\'a!', 'Écoutez bien la réponse.');
   if (p === 'juge') k = d.moi ? (f ? `<div class="carte"><p>La réponse, juste pour toi :</p><p class="reponse">${esc(d.titre)}</p></div>` : d.image ? `<div class="carte"><p>La réponse, juste pour toi :</p><img class="reponse-image" src="${d.image}" alt="Titre et artiste affichés dans Spotify"></div>`
       : d.attend ? h('L\'image arrive…', 'Si rien n\'apparaît, va voir l\'écran de Spotify.')
-      : h('Va voir l\'écran de Spotify', d.auto ? 'Regarde le titre sans rien laisser paraître.' : 'Si c\'est mauvais, relance la musique juste avant de toucher « Mauvaise réponse ».'))
-      + b('un', 'Bon : titre ou artiste') + b('deux', `Bon : les deux, +${d.bonus}`) + b('non', 'Mauvaise réponse', 'doux')
+      : h('Va voir l\'écran de Spotify', d.auto ? 'Regarde le titre sans rien laisser paraître.' : 'Si c\'est mauvais, relance la musique juste avant de toucher « Mauvais titre ».'))
+      + b('un', 'Bon titre') + b('deux', `Titre et artiste, +${d.bonus}`) + b('non', 'Mauvais titre', 'doux')
     : h('Suspense…', d.qui + ' vérifie la réponse.');
+  const r = d.res, eux = r && r.eq !== d.eq;   // eux : la première réponse vient de l'autre équipe
+  if (p === 'doute') k = !eux ? h('Vont-ils y croire?', 'L\'autre équipe a quelques secondes pour contester.')
+    : h(r.nom + ' dit que c\'est bon!', `Tu as une meilleure réponse? Si tu contestes : +${d.prime} si tu as raison${d.pen ? `, −${d.pen} si ${r.nom} avait raison` : ''}.`) + b('conteste', 'On conteste!') + b('accepte', 'On y croit', 'doux');
+  if (p === 'contre') k = !eux ? h('Contesté!', 'Écoutez bien leur réponse.') : h('Votre réponse?', 'Dites-la à voix haute avant de dévoiler le titre.') + b('devoile', 'C\'est dit, on dévoile');
   if (p === 'revele') {
-    const r = d.res;
-    k = h(f ? d.titre : d.tele ? 'Regardez la télé!' : 'Tournez l\'écran!', !r ? 'Personne ne l\'a eue.' : r.annule ? 'Points annulés.' : `${r.nom} : +${r.gain}`) + b('suite', 'Chanson suivante');
-    if (r && !r.annule && r.eq !== d.eq) k += b('conteste', 'Contester', 'doux');
-    if (r && r.annule && r.eq === d.eq) k += b('conteste', 'Rétablir nos points', 'doux');
+    const titre = f ? d.titre : d.tele ? 'Regardez la télé!' : 'Tournez l\'écran!';
+    if (r && !r.tranche) k = !eux ? h(titre, 'L\'autre équipe tranche…') : h(titre, 'Qui avait le bon titre?') + b('nous', `Nous, +${d.prime}`) + b('eux', r.nom) + b('personne', 'Personne', 'doux');
+    else k = h(titre, !r ? 'Personne ne l\'a eue.' : r.issue === 'personne' ? 'Personne n\'avait raison.' : r.issue === 'nous' ? `${r.contre} : +${d.prime}` : `${r.nom} : +${r.gain}`) + b('suite', 'Chanson suivante');
   }
   if (p === 'fin') { const [x, y] = [d.scores[d.eq], d.scores[1 - d.eq]]; k = h(x > y ? 'Victoire!' : x < y ? 'La prochaine fois!' : 'Égalité!') + b('suite', 'Nouvelle partie'); }
   t.innerHTML = `<div class="tete"><span>${esc(d.noms[d.eq])}</span><span>${d.scores[d.eq]} à ${d.scores[1 - d.eq]}</span></div><div class="corps">${k}</div>`;
@@ -855,6 +910,7 @@ function dessiner() {
 const toucher = a => {
   if (a === 'changer') { T.inscrit = false; formulaire(); }
   else if (['un','deux','non'].includes(a)) envoyer('juge', {v:a});
+  else if (['eux','nous','personne'].includes(a)) envoyer('tranche', {v:a});
   else envoyer(a);
 };
 // Le buzzer réagit dès le contact du doigt, sans attendre qu'il se relève.
