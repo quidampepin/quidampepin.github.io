@@ -54,7 +54,7 @@ input[type=text],select{width:100%;min-height:48px;border:0;border-radius:14px;b
 .teintes label:focus-within{outline:4px solid var(--or);outline-offset:3px}
 #salon ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px;font-size:clamp(18px,1.8vw,28px);font-weight:800}
 #salon .milieu+.camp ul{justify-content:flex-end}
-#salon li{background:var(--blanc);color:var(--encre);border-radius:99px;padding:5px 18px;box-shadow:0 4px 0 var(--encre)}
+#salon li{max-width:100%;overflow-wrap:anywhere;background:var(--blanc);color:var(--encre);border-radius:99px;padding:5px 18px;box-shadow:0 4px 0 var(--encre)}
 #salon li.vide{background:var(--encre);color:var(--blanc);font-weight:600;box-shadow:none;font-size:17px}
 #salon .milieu{align-self:center;background:var(--blanc);color:var(--encre);margin:18px 0 60px;border-radius:32px;padding:20px 24px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;box-shadow:0 10px 0 var(--encre)}
 #salon .milieu canvas{width:100%;height:auto}
@@ -101,10 +101,14 @@ input[type=text],select{width:100%;min-height:48px;border:0;border-radius:14px;b
 #disque b{position:absolute;inset:30%;border-radius:50%;background:var(--or);color:var(--encre);display:grid;place-content:center;text-align:center;font:400 min(9vh,5.4vw)/.9 var(--titre)}
 #disque b small{font:600 max(13px,min(2vh,1.2vw))/1.2 Outfit}
 @keyframes tourne{to{rotate:1turn}}
+#outils{position:absolute;top:10px;left:50%;translate:-50% 0;z-index:5;display:flex;gap:6px;white-space:nowrap}
+#outils button{min-height:44px;padding:6px 16px;font-size:15px;background:#1d0b33d9;color:var(--blanc);box-shadow:none}
+#outils button.vif{background:var(--or);color:var(--encre)}
 #touffes{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer-events:none}
 #bande{padding:clamp(46px,6.4vh,70px) clamp(16px,3vw,46px) clamp(12px,2.4vh,28px);display:flex;flex-wrap:wrap;gap:14px 28px;align-items:center;justify-content:space-between;min-height:25vh;z-index:2}
 #bande>div:first-of-type{flex:1 1 280px}
 #msg{font-size:clamp(28px,4.4vw,78px)}
+#msg.long{font-size:clamp(24px,3.1vw,54px)}
 #sous{font-size:clamp(16px,1.7vw,28px);margin-top:6px}
 /* La réponse, en grand au milieu de l'écran */
 #capture{--r:2;position:absolute;left:50%;top:50%;translate:-50% -50%;rotate:-1.5deg;width:min(56vw,calc(56vh*var(--r)));aspect-ratio:var(--r);border-radius:clamp(14px,2vw,30px);background:#000;z-index:3;box-shadow:0 0 0 min(1vh,.6vw) var(--or),0 0 0 min(2vh,1.2vw) var(--encre),0 20px 50px #1d0b33;animation:surgir .45s cubic-bezier(.2,1.6,.4,1)}
@@ -115,6 +119,10 @@ input[type=text],select{width:100%;min-height:48px;border:0;border-radius:14px;b
 #tel{min-height:100dvh;display:flex;flex-direction:column;padding:max(16px,env(safe-area-inset-top)) 16px max(18px,env(safe-area-inset-bottom));gap:16px;background:radial-gradient(circle,#0000 50%,#1d0b3377),var(--leo) 0 0/300px;user-select:none;-webkit-user-select:none}
 #tel.e0{background-image:radial-gradient(circle,#0000 50%,#1d0b3377),var(--fa)}#tel.e1{background-image:radial-gradient(circle,#0000 50%,#1d0b3377),var(--fb)}
 #tel .tete{display:flex;justify-content:space-between;gap:12px;font-weight:800;background:var(--encre);border-radius:99px;padding:9px 20px}
+#tel .tete{align-items:center}
+#tel .tete span:first-child{flex:1}
+#tel .tete button{min-height:44px;padding:4px 16px;margin:-3px -14px -3px 0;font-size:16px}
+#tel .annule{background:var(--blanc);min-height:54px;font-size:18px;box-shadow:0 0 0 3px var(--encre)}
 #tel .corps{flex:1;display:flex;flex-direction:column;justify-content:center;gap:14px;text-align:center}
 #tel .gros{font-size:clamp(32px,9.4vw,54px);overflow-wrap:anywhere}
 #tel .corps p{font-size:19px}
@@ -190,6 +198,7 @@ input[type=text],select{width:100%;min-height:48px;border:0;border-radius:14px;b
     <section class="camp"><h2 class="collant"></h2><div class="score gros collant"></div><div class="ajuste"><button data-adj="0,-1" aria-label="Enlever un point">−</button><button data-adj="0,1" aria-label="Ajouter un point">+</button></div></section>
     <section class="camp"><h2 class="collant"></h2><div class="score gros collant"></div><div class="ajuste"><button data-adj="1,-1" aria-label="Enlever un point">−</button><button data-adj="1,1" aria-label="Ajouter un point">+</button></div></section>
     <div id="disque"><i></i><b><span id="pts"></span><small id="unite"></small></b></div>
+    <div id="outils"><button data-h="annuler">Annuler</button><button data-h="pause">Pause</button><button data-h="salon">Salon</button><button data-h="terminer">Terminer</button></div>
     <img id="capture" alt="Titre et artiste affichés dans Spotify" hidden>
   </div>
   <div id="bande"><div aria-live="assertive"><p id="msg" class="gros"></p><p id="sous"></p></div><div id="actions"></div></div>
@@ -208,6 +217,8 @@ const BONUS = 5;            // bonus si on donne l'artiste en plus du titre
 const POINTS_CONTRE = 15;   // pour l'équipe qui conteste avec raison et donne le bon titre
 const TEMPS_REPONSE = 15;   // secondes pour parler après avoir buzzé
 const TEMPS_CONTESTE = 10; // secondes pour contester avant que le titre s'affiche
+const MAX_NOM = 30;         // longueur des noms de joueurs
+const TEMPS_ANNULER = 8;    // secondes où le téléphone propose d'annuler son dernier geste
 const TOUCHES = {a: 0, l: 1}; // buzzers au clavier (et futurs vrais buzzers USB)
 
 /* ---------- Outils ---------- */
@@ -384,7 +395,7 @@ const autre = e => 1 - e;
 
 function creer(reprise) {
   S = {phase:'salon', seq:0, code:'', n:0, src:'spotify', duree:60, obj:50, pen:2, noms:['Les Castors','Les Visons'], teintes:['rose','turquoise'], scores:[0,0],
-       joueurs:[], elim:[false,false], ecoule:0, buzz:null, res:null, titre:'', image:'', ...lire(local, 'fourrure-equipes'), ...reprise};
+       joueurs:[], elim:[false,false], ecoule:0, buzz:null, res:null, titre:'', image:'', pause:null, ...lire(local, 'fourrure-equipes'), ...reprise};
   try { ctx = new AudioContext(); } catch {}
   audio = new Audio();
   audio.onended = () => S.phase === 'joue' && reveler();
@@ -393,7 +404,7 @@ function creer(reprise) {
   for (const k of ['src','duree','obj','pen']) $(k).value = S[k];
   if (!S.code) S.code = nouveauCode();
   logo($('logo2'), ['La Fourrure'], 'rose');
-  montrer('salon'); eveille(); ouvrir(); rendre();
+  hist = []; montrer('salon'); eveille(); ouvrir(); rendre();
 }
 const nouveauCode = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), x => 'ABCDEFGHJKMNPQRSTUVWXYZ'[x % 23]).join('');
 
@@ -413,7 +424,7 @@ const reseau = t => $('reseau').textContent = t;
 function recu(c, d) {
   if (!d || typeof d !== 'object') return;
   if (d.t === 'salut') {
-    const id = String(d.id).slice(0, 40), nom = String(d.nom || 'Anonyme').trim().slice(0, 14) || 'Anonyme', eq = d.eq === 1 ? 1 : 0;
+    const id = String(d.id).slice(0, 40), nom = String(d.nom || 'Anonyme').trim().slice(0, MAX_NOM) || 'Anonyme', eq = d.eq === 1 ? 1 : 0;
     let j = S.joueurs.find(j => j.id === id);
     if (!j) { if (S.joueurs.length >= 16) return; S.joueurs.push(j = {id}); }
     Object.assign(j, {nom, eq, conn: c, vu: Date.now()});
@@ -425,6 +436,13 @@ function recu(c, d) {
   j.vu = Date.now();
   if (d.t === 'encore') return montrerA(j);   // le téléphone a manqué un message
   if (d.t === 'pong' || d.seq !== S.seq) return;   // seq : ignore les touches arrivées trop tard
+  if (d.t === 'annule') { if (annulable(j)) annuler(j.nom); return; }
+  if (d.t === 'pause') return pauser(j.nom);
+  if (d.t === 'reprendre') return reprendre();
+  if (S.pause) return;
+  agir(['juge','tranche'].includes(d.t) ? d.v : d.t, j, () => geste(j, d));
+}
+function geste(j, d) {
   const sien = S.buzz?.id === j.id;
   if (d.t === 'buzz') buzzer(j.eq, j);
   else if (d.t === 'dit' && sien) dit();
@@ -437,6 +455,48 @@ function recu(c, d) {
     else if (d.t === 'devoile' && S.phase === 'contre') reveler();
     else if (d.t === 'tranche') trancher(d.v);
   }
+}
+
+/* --- Annuler ---
+   Avant chaque geste, l'ordinateur garde une copie complète de la partie. Annuler, c'est y revenir. */
+let hist = [], piste = null, profondeur = 0;
+const LIBELLES = {buzz:'buzz', dit:'« C\'est dit »', un:'bon titre', deux:'titre et artiste', non:'mauvais titre', passe:'tour passé', suite:'chanson suivante', conteste:'contestation', accepte:'« On y croit »', devoile:'dévoilement', abandon:'dévoilement', eux:'décision', nous:'décision', personne:'décision', terminer:'fin de partie', points:'points corrigés', temps:'temps écoulé'};
+const copie = v => JSON.parse(JSON.stringify(v));
+const trace = () => JSON.stringify([S.phase, S.n, S.scores, S.elim, S.buzz, S.res]);
+function agir(geste, j, faire) {
+  if (profondeur) return faire();
+  const avant = trace(), t = performance.now();
+  const e = {...copie({phase:S.phase, n:S.n, scores:S.scores, elim:S.elim, ecoule:S.ecoule, buzz:S.buzz, res:S.res}), titre:S.titre, image:S.image, reste:limite - t, decompte:finDecompte - t, pistes:[...pistes], piste, position:audio.currentTime};
+  profondeur++; hist.push({e, id:j?.id ?? null, lib:LIBELLES[geste] || geste, t});
+  const entree = hist.at(-1);
+  try { faire(); } finally { profondeur--; }
+  if (trace() === avant) hist = hist.filter(x => x !== entree);   // le geste n'a rien changé
+  else hist = hist.slice(-10);
+}
+function annuler(nom) {
+  const g = hist.pop(); if (!g) return;
+  const t = performance.now(), {reste, decompte, pistes: ps, piste: p, position, ...e} = g.e;
+  musique('pause');
+  Object.assign(S, e); limite = t + reste; finDecompte = t + decompte; dernier = t; pistes = ps; touffes = [];
+  if (S.src === 'fichiers' && p && p !== piste) { piste = p; audio.src = URL.createObjectURL(p.f); audio.currentTime = position; }
+  // Si un chrono roulait, on attend que tout le monde soit prêt avant de repartir.
+  S.pause = ['joue','decompte','bloque','doute','contre'].includes(S.phase) ? {nom, annule:g.lib, t} : null;
+  S.seq++; rendre();
+}
+const annulable = j => { const g = hist.at(-1); return g && g.id === j.id ? Math.max(0, TEMPS_ANNULER * 1000 - (performance.now() - g.t)) : 0; };
+
+/* --- Pause --- */
+function pauser(nom) {
+  if (S.pause || ['salon','fin'].includes(S.phase)) return;
+  tic();
+  musique('pause'); S.pause = {nom, t: performance.now()}; S.seq++; rendre();
+}
+function reprendre() {
+  if (!S.pause) return;
+  const d = performance.now() - S.pause.t;
+  limite += d; finDecompte += d; dernier = performance.now(); S.pause = null; S.seq++;
+  if (['joue','revele'].includes(S.phase)) musique('play');
+  rendre();
 }
 
 /* --- Déroulement d'une chanson --- */
@@ -543,7 +603,7 @@ function suite() {
 function terminer() {
   if (S.phase === 'salon' || S.phase === 'fin') return;
   const [a, b] = S.scores;
-  musique('pause'); S.buzz = null; S.elim = [false, false];
+  musique('pause'); S.pause = null; S.buzz = null; S.elim = [false, false];
   phase('fin'); son('bonne');
   if (a !== b) revoler(S.teintes[a > b ? 0 : 1], 160);
 }
@@ -553,14 +613,14 @@ function confirmer(b, question, geste) {
   const avant = b.textContent; b.dataset.arme = 1; b.textContent = question;
   setTimeout(() => { delete b.dataset.arme; b.textContent = avant; }, 4000);
 }
-function retourSalon() { musique('pause'); S.buzz = S.res = null; montrer('salon'); phase('salon'); }
+function retourSalon() { musique('pause'); hist = []; S.pause = null; S.buzz = S.res = null; montrer('salon'); phase('salon'); }
 
 function lancer() {
   musique('pause');
   Object.assign(S, {elim:[false,false], ecoule:0, buzz:null, res:null, titre:'', image:''});
   if (S.src === 'fichiers') {
     if (!pistes.length) return phase('fin');
-    const p = pistes.shift();
+    const p = piste = pistes.shift();
     S.titre = p.titre; audio.src = URL.createObjectURL(p.f);
     S.n++; finDecompte = performance.now() + 3000;
     montrer('plateau'); return phase('decompte');
@@ -574,7 +634,7 @@ function depart() { const p = S.phase; phase('joue'); musique(p === 'decompte' &
 const valeur = () => Math.max(1, Math.ceil(MAX_POINTS * (1 - S.ecoule / S.duree)));
 
 function buzzer(eq, j) {
-  if (S.phase !== 'joue' || S.elim[eq]) return;   // premier arrivé, premier servi
+  if (S.pause || S.phase !== 'joue' || S.elim[eq]) return;   // premier arrivé, premier servi
   tic();
   if (S.phase !== 'joue') return;
   musique('pause');
@@ -629,14 +689,15 @@ function trancher(issue) {
 }
 
 function tic() {
+  if (S.pause) return cadran();
   const t = performance.now();
   if (S.phase === 'joue') {
     S.ecoule += (t - dernier) / 1000; dernier = t;
-    if (S.ecoule >= S.duree) { son('mauvaise'); return reveler(); }
+    if (S.ecoule >= S.duree) return agir('temps', null, () => { son('mauvaise'); reveler(); });
   } else if (S.phase === 'decompte' && t >= finDecompte) return depart();
-  else if (S.phase === 'bloque' && t >= limite) return juger('non');
-  else if (S.phase === 'doute' && t >= limite) return accepter();
-  else if (S.phase === 'contre' && t >= limite) return reveler();
+  else if (S.phase === 'bloque' && t >= limite) return agir('temps', null, () => juger('non'));
+  else if (S.phase === 'doute' && t >= limite) return agir('temps', null, accepter);
+  else if (S.phase === 'contre' && t >= limite) return agir('temps', null, reveler);
   cadran();
 }
 setInterval(() => S && tic(), 100);
@@ -653,7 +714,10 @@ setInterval(() => {
 
 /* --- Affichage du grand écran --- */
 function cadran() {
-  const p = S.phase, t = performance.now();
+  const p = S.phase, t = S.pause?.t ?? performance.now();
+  // Le dernier geste reste nommé quelques secondes sur le bouton Annuler.
+  const g = hist.at(-1), an = document.querySelector('#outils [data-h=annuler]'), vif = !!g && performance.now() - g.t < TEMPS_ANNULER * 1000, txt = vif ? 'Annuler : ' + g.lib : 'Annuler';
+  an.hidden = !g; an.classList.toggle('vif', vif); if (an.textContent !== txt) an.textContent = txt;
   let n = '', u = '', r = 100;
   if (p === 'joue') { n = valeur(); u = n > 1 ? 'points' : 'point'; r = 100 * (1 - S.ecoule / S.duree); }
   else if (p === 'bloque') { n = Math.max(0, Math.ceil((limite - t) / 1000)); u = 'secondes'; r = (limite - t) / TEMPS_REPONSE / 10; }
@@ -672,7 +736,7 @@ function rendre() {
   vetir(S.teintes);
   S.phase === 'salon' ? rendreSalon() : rendrePlateau();
   for (const j of S.joueurs) if (j.conn) montrerA(j);
-  const {joueurs, buzz, res, titre, image, ...reste} = S;
+  const {joueurs, buzz, res, titre, image, pause, ...reste} = S;
   ecrire(session, 'fourrure-partie', reste);
   ecrire(local, 'fourrure-equipes', {noms:S.noms, teintes:S.teintes});
 }
@@ -730,7 +794,7 @@ function rendrePlateau() {
   document.querySelectorAll('#scene .camp').forEach((c, e) => {
     c.children[0].textContent = S.noms[e]; c.children[1].textContent = S.scores[e];
   });
-  $('disque').classList.toggle('tourne', p === 'joue' || (p === 'revele' && auto()));
+  $('disque').classList.toggle('tourne', !S.pause && (p === 'joue' || (p === 'revele' && auto())));
   const reste = S.elim[0] ? 1 : S.elim[1] ? 0 : null;
   const clavier = b && !S.joueurs.some(j => j.id === b.id && j.conn);
   let m = '', s = '', a = [];
@@ -759,10 +823,14 @@ function rendrePlateau() {
     a = r && !r.tranche ? [['eux', S.noms[r.eq]], ['nous', S.noms[autre(r.eq)]], ['personne','Personne','doux']] : [['suite','Chanson suivante']];
   }
   if (p === 'fin') { const [x, y] = S.scores; m = x === y ? 'Égalité!' : 'Victoire : ' + S.noms[x > y ? 0 : 1] + '!'; s = `${x} à ${y}, en ${S.n} chanson${S.n > 1 ? 's' : ''}.`; a = [['suite','Nouvelle partie']]; }
-  else if (['pret','revele'].includes(p)) a.push(['salon','Salon','doux']);
-  if (p !== 'fin') a.push(['terminer','Terminer','doux']);
-  montrerReponse(p === 'revele' ? S.image : '');
-  $('msg').textContent = m; $('sous').textContent = s;
+  if (S.pause) {
+    m = 'Pause'; s = (S.pause.annule ? `${S.pause.nom} a annulé : ${S.pause.annule}.` : `Demandée par ${S.pause.nom}.`) + (auto() ? '' : ' Gardez Spotify sur pause jusqu\'à la reprise.');
+    a = [['reprendre','Reprendre']];
+  }
+  const o = k => document.querySelector(`#outils [data-h=${k}]`);
+  o('pause').hidden = !!S.pause || p === 'fin'; o('terminer').hidden = p === 'fin'; o('salon').hidden = !['pret','revele'].includes(p);
+  montrerReponse(p === 'revele' && !S.pause ? S.image : '');
+  $('msg').textContent = m; $('msg').classList.toggle('long', m.length > 24); $('sous').textContent = s;
   $('actions').innerHTML = a.map(([k, t, c]) => `<button data-h="${k}" class="${c || ''}">${esc(t)}</button>`).join('');
   cadran();
 }
@@ -776,6 +844,7 @@ function montrerA(j) {
 function vue(j) {
   const moi = S.buzz?.id === j.id;
   return {t:'etat', phase:S.phase, seq:S.seq, noms:S.noms, teintes:S.teintes, scores:S.scores, eq:j.eq, nom:j.nom, src:S.src, auto:auto(), moi, bonus:BONUS, prime:POINTS_CONTRE,
+    pause: S.pause && {nom:S.pause.nom, annule:S.pause.annule}, annule: annulable(j) && {lib:hist.at(-1).lib, reste:annulable(j)},
     elim:S.elim[j.eq], qui:S.buzz?.nom, res:S.res, pen:+S.pen,
     attend: moi && S.phase === 'juge' && !!S.image, tele: S.phase === 'revele' && !!S.image,
     titre: S.phase === 'revele' || (moi && S.phase === 'juge') ? S.titre : ''};
@@ -812,23 +881,30 @@ $('fichiers').onchange = e => {
 };
 $('plateau').onclick = e => {
   const h = e.target.closest('[data-h]')?.dataset.h, adj = e.target.closest('[data-adj]')?.dataset.adj;
-  if (adj) { const [q, d] = adj.split(',').map(Number); S.scores[q] += d; return rendre(); }
-  if (h === 'suite') suite();
-  else if (h === 'abandon') { if (S.phase === 'joue') reveler(); }
-  else if (h === 'dit') dit();
-  else if (h === 'voir') { if (S.image) montrerReponse(S.image); else $('msg').textContent = S.titre; }
-  else if (h === 'conteste') contester();
-  else if (h === 'accepte') accepter();
-  else if (h === 'devoile') { if (S.phase === 'contre') reveler(); }
-  else if (['eux','nous','personne'].includes(h)) trancher(h);
-  else if (h === 'salon') retourSalon();
-  else if (h === 'terminer') confirmer(e.target.closest('button'), 'Terminer pour vrai?', terminer);
-  else if (h) juger(h);
+  if (adj) { const [q, d] = adj.split(',').map(Number); return agir('points', null, () => { S.scores[q] += d; rendre(); }); }
+  if (!h) return;
+  if (h === 'annuler') return annuler('La télé');
+  if (h === 'pause') return pauser('la télé');
+  if (h === 'reprendre') return reprendre();
+  if (h === 'salon') return retourSalon();
+  if (h === 'terminer') return confirmer(e.target.closest('button'), 'Terminer pour vrai?', () => agir('terminer', null, terminer));
+  if (S.pause) return;
+  if (h === 'voir') return S.image ? montrerReponse(S.image) : void ($('msg').textContent = S.titre);
+  agir(h, null, () => {
+    if (h === 'suite') suite();
+    else if (h === 'abandon') { if (S.phase === 'joue') reveler(); }
+    else if (h === 'dit') dit();
+    else if (h === 'conteste') contester();
+    else if (h === 'accepte') accepter();
+    else if (h === 'devoile') { if (S.phase === 'contre') reveler(); }
+    else if (['eux','nous','personne'].includes(h)) trancher(h);
+    else juger(h);
+  });
 };
 addEventListener('keydown', e => {
   if (!S || e.repeat || S.phase === 'salon') return;
   const eq = TOUCHES[e.key.toLowerCase()];
-  if (eq !== undefined) buzzer(eq);
+  if (eq !== undefined) agir('buzz', null, () => buzzer(eq));
 });
 
 /* ================= TÉLÉPHONE ================= */
@@ -859,14 +935,14 @@ function entendre(d) {
   if (d.t === 'ping') { T.ligne.envoyer('tv', {t:'pong'}); if (T.etat && d.seq !== T.etat.seq) envoyer('encore'); }
   if (d.t === 'image' && d.seq === T.etat?.seq && /^data:image\/jpeg;base64,[\w+/=]+$/.test(d.image)) { T.etat.image = d.image; dessiner(); }
   if (d.t === 'noms') { T.noms = d.noms; [0,1].forEach(e => { const s = $('ch'+e); if (s) s.textContent = d.noms[e]; }); }
-  if (d.t === 'etat') { const avant = T.etat; T.etat = d; if (d.phase === 'bloque' && avant?.phase === 'joue') navigator.vibrate?.(d.moi ? [80,40,80] : 60); dessiner(); }
+  if (d.t === 'etat') { const avant = T.etat; T.etat = d; clearTimeout(T.finAnnule); T.finAnnule = d.annule && setTimeout(() => { if (T.etat === d) { d.annule = 0; $('tel').querySelector('.annule')?.remove(); } }, d.annule.reste); if (d.phase === 'bloque' && avant?.phase === 'joue') navigator.vibrate?.(d.moi ? [80,40,80] : 60); dessiner(); }
 }
 const statut = t => { const s = $('statut'); if (s) s.textContent = t; };
 const envoyer = (t, plus) => T.ligne?.envoyer('tv', {t, seq:T.etat?.seq, ...plus});
 
 function formulaire() {
   const m = T.moi, t = $('tel'); t.className = '';
-  t.innerHTML = `<div class="corps"><form id="inscr" class="carte"><h1 class="gros">Qui es-tu?</h1><input type="text" id="monNom" maxlength="14" placeholder="Ton nom" aria-label="Ton nom" autocomplete="off" required value="${esc(m.nom)}">
+  t.innerHTML = `<div class="corps"><form id="inscr" class="carte"><h1 class="gros">Qui es-tu?</h1><input type="text" id="monNom" maxlength="${MAX_NOM}" placeholder="Ton nom" aria-label="Ton nom" autocomplete="off" required value="${esc(m.nom)}">
   <fieldset><label><input type="radio" name="eq" value="0" required ${m.eq === 0 ? 'checked' : ''}><span id="ch0" class="collant">${esc(T.noms[0])}</span></label><label><input type="radio" name="eq" value="1" ${m.eq === 1 ? 'checked' : ''}><span id="ch1" class="collant">${esc(T.noms[1])}</span></label></fieldset>
   <button>Embarquer</button><p id="statut" role="status"></p></form></div>`;
   $('inscr').onsubmit = e => {
@@ -903,7 +979,10 @@ function dessiner() {
     else k = h(titre, !r ? 'Personne ne l\'a eue.' : r.issue === 'personne' ? 'Personne n\'avait raison.' : r.issue === 'nous' ? `${r.contre} : +${d.prime}` : `${r.nom} : +${r.gain}`) + b('suite', 'Chanson suivante');
   }
   if (p === 'fin') { const [x, y] = [d.scores[d.eq], d.scores[1 - d.eq]]; k = h(x > y ? 'Victoire!' : x < y ? 'La prochaine fois!' : 'Égalité!') + b('suite', 'Nouvelle partie'); }
-  t.innerHTML = `<div class="tete"><span>${esc(d.noms[d.eq])}</span><span>${d.scores[d.eq]} à ${d.scores[1 - d.eq]}</span></div><div class="corps">${k}</div>`;
+  if (d.pause) k = h('Pause', d.pause.annule ? `${d.pause.nom} a annulé : ${d.pause.annule}.` : `Demandée par ${d.pause.nom}.`) + b('reprendre', 'Reprendre');
+  const pausable = !d.pause && !['salon','fin'].includes(p);
+  t.innerHTML = `<div class="tete"><span>${esc(d.noms[d.eq])}</span><span>${d.scores[d.eq]} à ${d.scores[1 - d.eq]}</span>${pausable ? '<button data-a="pause">Pause</button>' : ''}</div><div class="corps">${k}</div>`
+    + (d.annule ? `<button class="annule" data-a="annule">Annuler : ${esc(d.annule.lib)}</button>` : '');
   const c = t.querySelector('.buzz canvas');
   if (c) { const v = d.teintes[d.eq] === 'jaune' ? 'rose' : 'jaune'; if (T.pompon?.v !== v) { T.pompon = document.createElement('canvas'); pompon(T.pompon, v); T.pompon.v = v; } c.width = c.height = T.pompon.width; c.getContext('2d').drawImage(T.pompon, 0, 0); }
 }
